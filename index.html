@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick Capture</title>
+<meta name="description" content="Zero-friction capture: pick a type, type an entry, save. Data stays in your browser via localStorage.">
+<style>
+  :root {
+    --bg: #f7f8fa; --surface: #ffffff; --border: #e2e5ea; --text: #1a1d23; --text-dim: #6b7280;
+    --accent: #2563eb; --accent-dim: #dbeafe; --danger: #dc2626; --radius: 10px;
+    --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --surface: #181b21; --border: #2a2e37; --text: #e5e7eb; --text-dim: #9aa1ad; --accent: #60a5fa; --accent-dim: #1e3a5f; --danger: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .sub { color: var(--text-dim); font-size: .92rem; margin: 0 0 1.25rem; }
+  .tabs { display: flex; gap: .4rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+  .tab { padding: .55rem 1rem; cursor: pointer; color: var(--text-dim); border-bottom: 2px solid transparent; font-size: .92rem; font-weight: 500; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  label { display: block; font-size: .82rem; color: var(--text-dim); margin: .9rem 0 .3rem; }
+  select, textarea, input[type=text] {
+    width: 100%; padding: .6rem .75rem; font-size: .95rem; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); color: var(--text); font-family: inherit; outline: none;
+  }
+  select:focus, textarea:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+  textarea { min-height: 120px; resize: vertical; }
+  .btn {
+    display: inline-block; padding: .6rem 1.1rem; border-radius: var(--radius); border: none;
+    background: var(--accent); color: #fff; font-size: .92rem; font-weight: 600; cursor: pointer; margin-top: 1rem;
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn.secondary { background: transparent; color: var(--text-dim); border: 1px solid var(--border); }
+  .status { font-size: .85rem; color: var(--text-dim); margin-top: .6rem; min-height: 1.2em; }
+  .filter-bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .8rem; }
+  .filter-bar select { width: auto; flex: 0 0 auto; }
+  ul.entries { list-style: none; margin: 0; padding: 0; }
+  li.entry { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; margin-bottom: .55rem; }
+  li.entry .row1 { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  li.entry .type { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--accent); }
+  li.entry .time { font-size: .75rem; color: var(--text-dim); }
+  li.entry .body { margin: .35rem 0 0; white-space: pre-wrap; font-size: .92rem; }
+  li.entry .tags { margin-top: .4rem; font-size: .75rem; color: var(--text-dim); }
+  li.entry .del { float: right; background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: .78rem; }
+  li.entry .del:hover { color: var(--danger); }
+  .empty { text-align: center; color: var(--text-dim); padding: 2.5rem 0; }
+  footer { margin-top: 2.5rem; text-align: center; font-size: .78rem; color: var(--text-dim); }
+  footer a { color: var(--text-dim); }
+  .privacy-note { font-size: .78rem; color: var(--text-dim); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; margin-bottom: 1.25rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📝 Quick Capture</h1>
+  <p class="sub">Pick a type, type an entry, save — zero navigation.</p>
+  <div class="privacy-note">🔒 Everything you type here stays in <em>your</em> browser (<code>localStorage</code>) — nothing is sent anywhere. Clearing your browser data clears these entries.</div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="capture">Capture</div>
+    <div class="tab" data-tab="recent">Recent</div>
+  </div>
+
+  <div class="panel active" id="panel-capture">
+    <label for="type-select">Type</label>
+    <select id="type-select">
+      <option>Journal</option>
+      <option>Task</option>
+      <option>Idea</option>
+      <option>Note</option>
+    </select>
+
+    <label for="body-input">Entry</label>
+    <textarea id="body-input" placeholder="What's on your mind?"></textarea>
+
+    <label for="tags-input">Tags (comma-separated, optional)</label>
+    <input type="text" id="tags-input" placeholder="e.g. work, follow-up">
+
+    <button class="btn" id="save-btn">Save (Ctrl+Enter)</button>
+    <div class="status" id="capture-status"></div>
+  </div>
+
+  <div class="panel" id="panel-recent">
+    <div class="filter-bar">
+      <label style="margin:0; flex:0 0 auto;">Filter:</label>
+      <select id="filter-select"><option>All</option></select>
+      <button class="btn secondary" id="clear-btn" style="margin:0;">Clear all</button>
+    </div>
+    <ul class="entries" id="entries-list"></ul>
+    <div class="empty" id="empty-msg" style="display:none">No entries yet.</div>
+  </div>
+
+  <footer>
+    Public demo — data lives only in your browser. Source: <a href="https://github.com/kareembullard/quick-capture-web" target="_blank" rel="noopener">quick-capture-web</a>
+  </footer>
+</div>
+
+<script>
+const STORAGE_KEY = "quick-capture-web:entries";
+const TYPES = ["Journal", "Task", "Idea", "Note"];
+
+function loadEntries() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveEntries(entries) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function addEntry(type, body, tags) {
+  const entries = loadEntries();
+  const entry = {
+    id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+    type, body, tags,
+    timestamp: new Date().toISOString(),
+  };
+  entries.unshift(entry);
+  saveEntries(entries);
+  return entry;
+}
+
+function deleteEntry(id) {
+  const entries = loadEntries().filter(e => e.id !== id);
+  saveEntries(entries);
+}
+
+function formatTime(iso) {
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+// --- Tabs ---
+const tabs = document.querySelectorAll(".tab");
+tabs.forEach(tab => {
+  tab.addEventListener("click", () => {
+    tabs.forEach(t => t.classList.toggle("active", t === tab));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
+    if (tab.dataset.tab === "recent") refreshRecent();
+  });
+});
+
+// --- Capture ---
+const typeSelect = document.getElementById("type-select");
+const bodyInput = document.getElementById("body-input");
+const tagsInput = document.getElementById("tags-input");
+const captureStatus = document.getElementById("capture-status");
+
+function doSave() {
+  const body = bodyInput.value.trim();
+  if (!body) {
+    captureStatus.textContent = "Nothing to save — entry is empty.";
+    return;
+  }
+  const entry = addEntry(typeSelect.value, body, tagsInput.value.trim());
+  bodyInput.value = "";
+  tagsInput.value = "";
+  captureStatus.textContent = `Saved (${entry.type}) at ${formatTime(entry.timestamp)}`;
+  bodyInput.focus();
+}
+
+document.getElementById("save-btn").addEventListener("click", doSave);
+bodyInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSave(); }
+});
+
+// --- Recent ---
+const filterSelect = document.getElementById("filter-select");
+const entriesList = document.getElementById("entries-list");
+const emptyMsg = document.getElementById("empty-msg");
+
+TYPES.forEach(t => {
+  const opt = document.createElement("option");
+  opt.textContent = t;
+  filterSelect.appendChild(opt);
+});
+
+function refreshRecent() {
+  const filter = filterSelect.value;
+  let entries = loadEntries();
+  if (filter !== "All") entries = entries.filter(e => e.type === filter);
+  entries = entries.slice(0, 50);
+
+  entriesList.innerHTML = "";
+  emptyMsg.style.display = entries.length ? "none" : "block";
+
+  entries.forEach(entry => {
+    const li = document.createElement("li");
+    li.className = "entry";
+    const tagsHtml = entry.tags ? `<div class="tags">🏷 ${escapeHtml(entry.tags)}</div>` : "";
+    li.innerHTML = `
+      <button class="del" data-id="${entry.id}" title="Delete">✕</button>
+      <div class="row1"><span class="type"></span><span class="time"></span></div>
+      <div class="body"></div>
+      ${tagsHtml}
+    `;
+    li.querySelector(".type").textContent = entry.type;
+    li.querySelector(".time").textContent = formatTime(entry.timestamp);
+    li.querySelector(".body").textContent = entry.body;
+    entriesList.appendChild(li);
+  });
+
+  entriesList.querySelectorAll(".del").forEach(btn => {
+    btn.addEventListener("click", () => { deleteEntry(btn.dataset.id); refreshRecent(); });
+  });
+}
+
+function escapeHtml(s) {
+  const div = document.createElement("div");
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+filterSelect.addEventListener("change", refreshRecent);
+document.getElementById("clear-btn").addEventListener("click", () => {
+  if (confirm("Delete all captured entries? This can't be undone.")) {
+    saveEntries([]);
+    refreshRecent();
+  }
+});
+
+refreshRecent();
+</script>
+</body>
+</html>
