@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quick Capture</title>
-<meta name="description" content="Zero-friction capture: pick a type, type an entry, save. Data stays in your browser via localStorage.">
+<meta name="description" content="Zero-friction capture: pick a type, type an entry, save. Tag, search, edit, and export — data stays in your browser via localStorage.">
 <style>
   :root {
     --bg: #f7f8fa; --surface: #ffffff; --border: #e2e5ea; --text: #1a1d23; --text-dim: #6b7280;
     --accent: #2563eb; --accent-dim: #dbeafe; --danger: #dc2626; --radius: 10px;
     --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --surface: #181b21; --border: #2a2e37; --text: #e5e7eb; --text-dim: #9aa1ad; --accent: #60a5fa; --accent-dim: #1e3a5f; --danger: #f87171; }
@@ -25,7 +26,7 @@
   .panel { display: none; }
   .panel.active { display: block; }
   label { display: block; font-size: .82rem; color: var(--text-dim); margin: .9rem 0 .3rem; }
-  select, textarea, input[type=text] {
+  select, textarea, input[type=text], input[type=search] {
     width: 100%; padding: .6rem .75rem; font-size: .95rem; border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface); color: var(--text); font-family: inherit; outline: none;
   }
@@ -37,18 +38,31 @@
   }
   .btn:hover { filter: brightness(1.06); }
   .btn.secondary { background: transparent; color: var(--text-dim); border: 1px solid var(--border); }
+  .btn.small { padding: .4rem .8rem; font-size: .8rem; margin-top: 0; }
   .status { font-size: .85rem; color: var(--text-dim); margin-top: .6rem; min-height: 1.2em; }
-  .filter-bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .8rem; }
+  .capture-actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+  .preview-box { border: 1px solid var(--border); border-radius: var(--radius); padding: .8rem; margin-top: .3rem; min-height: 120px; background: var(--surface); white-space: pre-wrap; }
+  .preview-box code { font-family: var(--mono); background: var(--bg); padding: .05rem .3rem; border-radius: 4px; font-size: .88em; }
+
+  .filter-bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .8rem; flex-wrap: wrap; }
   .filter-bar select { width: auto; flex: 0 0 auto; }
+  .filter-bar input[type=search] { flex: 1; min-width: 140px; }
+  .io-row { display: flex; gap: .5rem; margin-bottom: .8rem; }
+  .io-row button { font-size: .8rem; }
+
   ul.entries { list-style: none; margin: 0; padding: 0; }
   li.entry { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; margin-bottom: .55rem; }
   li.entry .row1 { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
   li.entry .type { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--accent); }
   li.entry .time { font-size: .75rem; color: var(--text-dim); }
   li.entry .body { margin: .35rem 0 0; white-space: pre-wrap; font-size: .92rem; }
+  li.entry .body code { font-family: var(--mono); background: var(--bg); padding: .05rem .3rem; border-radius: 4px; font-size: .88em; }
   li.entry .tags { margin-top: .4rem; font-size: .75rem; color: var(--text-dim); }
-  li.entry .del { float: right; background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: .78rem; }
-  li.entry .del:hover { color: var(--danger); }
+  li.entry .actions { float: right; display: flex; gap: .5rem; }
+  li.entry .actions button { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: .78rem; }
+  li.entry .actions button:hover { color: var(--accent); }
+  li.entry .actions button.del:hover { color: var(--danger); }
+  li.entry textarea.edit-body { min-height: 80px; margin-top: .4rem; }
   .empty { text-align: center; color: var(--text-dim); padding: 2.5rem 0; }
   footer { margin-top: 2.5rem; text-align: center; font-size: .78rem; color: var(--text-dim); }
   footer a { color: var(--text-dim); }
@@ -59,7 +73,7 @@
 <div class="wrap">
   <h1>📝 Quick Capture</h1>
   <p class="sub">Pick a type, type an entry, save — zero navigation.</p>
-  <div class="privacy-note">🔒 Everything you type here stays in <em>your</em> browser (<code>localStorage</code>) — nothing is sent anywhere. Clearing your browser data clears these entries.</div>
+  <div class="privacy-note">🔒 Everything you type here stays in <em>your</em> browser (<code>localStorage</code>) — nothing is sent anywhere. Clearing your browser data clears these entries. Use Export/Import to back up or move entries between devices.</div>
 
   <div class="tabs">
     <div class="tab active" data-tab="capture">Capture</div>
@@ -75,28 +89,40 @@
       <option>Note</option>
     </select>
 
-    <label for="body-input">Entry</label>
+    <label for="body-input">Entry <span style="font-weight:400;">(supports **bold**, *italic*, `code`)</span></label>
     <textarea id="body-input" placeholder="What's on your mind?"></textarea>
+    <div class="preview-box" id="preview-box" style="display:none"></div>
 
     <label for="tags-input">Tags (comma-separated, optional)</label>
     <input type="text" id="tags-input" placeholder="e.g. work, follow-up">
 
-    <button class="btn" id="save-btn">Save (Ctrl+Enter)</button>
+    <div class="capture-actions">
+      <button class="btn" id="save-btn">Save (Ctrl+Enter)</button>
+      <button class="btn secondary" id="preview-toggle" type="button">Preview</button>
+    </div>
     <div class="status" id="capture-status"></div>
   </div>
 
   <div class="panel" id="panel-recent">
     <div class="filter-bar">
-      <label style="margin:0; flex:0 0 auto;">Filter:</label>
+      <label style="margin:0; flex:0 0 auto;">Type:</label>
       <select id="filter-select"><option>All</option></select>
-      <button class="btn secondary" id="clear-btn" style="margin:0;">Clear all</button>
+      <label style="margin:0; flex:0 0 auto;">Tag:</label>
+      <select id="tag-filter"><option>All</option></select>
+      <input type="search" id="search-input" placeholder="Search entries…">
+    </div>
+    <div class="io-row">
+      <button class="btn secondary small" id="export-btn" type="button">Export JSON</button>
+      <button class="btn secondary small" id="import-btn" type="button">Import JSON</button>
+      <input type="file" id="import-file" accept="application/json" style="display:none">
+      <button class="btn secondary small" id="clear-btn" type="button">Clear all</button>
     </div>
     <ul class="entries" id="entries-list"></ul>
     <div class="empty" id="empty-msg" style="display:none">No entries yet.</div>
   </div>
 
   <footer>
-    Public demo — data lives only in your browser. Source: <a href="https://github.com/kareembullard/quick-capture-web" target="_blank" rel="noopener">quick-capture-web</a>
+    Data lives only in your browser. Source: <a href="https://github.com/kareembullard/quick-capture-web" target="_blank" rel="noopener">quick-capture-web</a>
   </footer>
 </div>
 
@@ -134,14 +160,37 @@ function addEntry(type, body, tags) {
   return entry;
 }
 
+function updateEntry(id, patch) {
+  const entries = loadEntries().map(e => (e.id === id ? { ...e, ...patch } : e));
+  saveEntries(entries);
+}
+
 function deleteEntry(id) {
   const entries = loadEntries().filter(e => e.id !== id);
   saveEntries(entries);
 }
 
+function distinctTags(entries) {
+  const set = new Set();
+  entries.forEach(e => (e.tags || "").split(",").map(t => t.trim()).filter(Boolean).forEach(t => set.add(t)));
+  return [...set].sort();
+}
+
 function formatTime(iso) {
   const d = new Date(iso);
   return d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+// Minimal, safe markdown: escapes HTML first, then applies **bold**, *italic*, `code`.
+function renderMarkdown(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  let escaped = div.innerHTML;
+  escaped = escaped
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  return escaped;
 }
 
 // --- Tabs ---
@@ -160,6 +209,17 @@ const typeSelect = document.getElementById("type-select");
 const bodyInput = document.getElementById("body-input");
 const tagsInput = document.getElementById("tags-input");
 const captureStatus = document.getElementById("capture-status");
+const previewBox = document.getElementById("preview-box");
+const previewToggle = document.getElementById("preview-toggle");
+
+let previewOn = false;
+previewToggle.addEventListener("click", () => {
+  previewOn = !previewOn;
+  previewToggle.textContent = previewOn ? "Edit" : "Preview";
+  bodyInput.style.display = previewOn ? "none" : "block";
+  previewBox.style.display = previewOn ? "block" : "none";
+  if (previewOn) previewBox.innerHTML = renderMarkdown(bodyInput.value) || '<span style="color:var(--text-dim)">Nothing to preview yet.</span>';
+});
 
 function doSave() {
   const body = bodyInput.value.trim();
@@ -181,6 +241,8 @@ bodyInput.addEventListener("keydown", (e) => {
 
 // --- Recent ---
 const filterSelect = document.getElementById("filter-select");
+const tagFilter = document.getElementById("tag-filter");
+const searchInput = document.getElementById("search-input");
 const entriesList = document.getElementById("entries-list");
 const emptyMsg = document.getElementById("empty-msg");
 
@@ -190,11 +252,29 @@ TYPES.forEach(t => {
   filterSelect.appendChild(opt);
 });
 
+function refreshTagFilter() {
+  const tags = distinctTags(loadEntries());
+  const current = tagFilter.value || "All";
+  tagFilter.innerHTML = "";
+  ["All", ...tags].forEach(t => {
+    const opt = document.createElement("option");
+    opt.textContent = t;
+    tagFilter.appendChild(opt);
+  });
+  tagFilter.value = [...tagFilter.options].some(o => o.value === current) ? current : "All";
+}
+
 function refreshRecent() {
-  const filter = filterSelect.value;
+  refreshTagFilter();
+  const typeF = filterSelect.value;
+  const tagF = tagFilter.value;
+  const q = searchInput.value.trim().toLowerCase();
+
   let entries = loadEntries();
-  if (filter !== "All") entries = entries.filter(e => e.type === filter);
-  entries = entries.slice(0, 50);
+  if (typeF !== "All") entries = entries.filter(e => e.type === typeF);
+  if (tagF !== "All") entries = entries.filter(e => (e.tags || "").split(",").map(t => t.trim()).includes(tagF));
+  if (q) entries = entries.filter(e => e.body.toLowerCase().includes(q) || (e.tags || "").toLowerCase().includes(q));
+  entries = entries.slice(0, 100);
 
   entriesList.innerHTML = "";
   emptyMsg.style.display = entries.length ? "none" : "block";
@@ -204,20 +284,52 @@ function refreshRecent() {
     li.className = "entry";
     const tagsHtml = entry.tags ? `<div class="tags">🏷 ${escapeHtml(entry.tags)}</div>` : "";
     li.innerHTML = `
-      <button class="del" data-id="${entry.id}" title="Delete">✕</button>
+      <div class="actions">
+        <button class="edit" title="Edit">Edit</button>
+        <button class="del" title="Delete">✕</button>
+      </div>
       <div class="row1"><span class="type"></span><span class="time"></span></div>
       <div class="body"></div>
       ${tagsHtml}
     `;
     li.querySelector(".type").textContent = entry.type;
     li.querySelector(".time").textContent = formatTime(entry.timestamp);
-    li.querySelector(".body").textContent = entry.body;
+    li.querySelector(".body").innerHTML = renderMarkdown(entry.body);
+    li.querySelector(".del").addEventListener("click", () => { deleteEntry(entry.id); refreshRecent(); });
+    li.querySelector(".edit").addEventListener("click", () => startInlineEdit(li, entry));
     entriesList.appendChild(li);
   });
+}
 
-  entriesList.querySelectorAll(".del").forEach(btn => {
-    btn.addEventListener("click", () => { deleteEntry(btn.dataset.id); refreshRecent(); });
+function startInlineEdit(li, entry) {
+  li.innerHTML = "";
+  const ta = document.createElement("textarea");
+  ta.className = "edit-body";
+  ta.value = entry.body;
+  const tagsInputEdit = document.createElement("input");
+  tagsInputEdit.type = "text";
+  tagsInputEdit.value = entry.tags || "";
+  tagsInputEdit.placeholder = "Tags (comma-separated)";
+  tagsInputEdit.style.marginTop = ".4rem";
+  const actions = document.createElement("div");
+  actions.style.marginTop = ".5rem";
+  const saveBtn = document.createElement("button");
+  saveBtn.className = "btn small"; saveBtn.textContent = "Save";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.className = "btn secondary small"; cancelBtn.style.marginLeft = ".5rem"; cancelBtn.textContent = "Cancel";
+  saveBtn.addEventListener("click", () => {
+    const body = ta.value.trim();
+    if (!body) return;
+    updateEntry(entry.id, { body, tags: tagsInputEdit.value.trim() });
+    refreshRecent();
   });
+  cancelBtn.addEventListener("click", () => refreshRecent());
+  actions.appendChild(saveBtn);
+  actions.appendChild(cancelBtn);
+  li.appendChild(ta);
+  li.appendChild(tagsInputEdit);
+  li.appendChild(actions);
+  ta.focus();
 }
 
 function escapeHtml(s) {
@@ -227,11 +339,51 @@ function escapeHtml(s) {
 }
 
 filterSelect.addEventListener("change", refreshRecent);
+tagFilter.addEventListener("change", refreshRecent);
+searchInput.addEventListener("input", refreshRecent);
 document.getElementById("clear-btn").addEventListener("click", () => {
   if (confirm("Delete all captured entries? This can't be undone.")) {
     saveEntries([]);
     refreshRecent();
   }
+});
+
+// --- Export / Import ---
+document.getElementById("export-btn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(loadEntries(), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "quick-capture-entries.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+const importInput = document.getElementById("import-file");
+document.getElementById("import-btn").addEventListener("click", () => importInput.click());
+importInput.addEventListener("change", () => {
+  const file = importInput.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!Array.isArray(data)) throw new Error("Expected a JSON array");
+      const normalized = data.map(d => ({
+        id: d.id || (Date.now() + "-" + Math.random().toString(36).slice(2, 7)),
+        type: TYPES.includes(d.type) ? d.type : "Note",
+        body: String(d.body || "").trim(),
+        tags: String(d.tags || ""),
+        timestamp: d.timestamp || new Date().toISOString(),
+      })).filter(d => d.body);
+      saveEntries(normalized);
+      refreshRecent();
+    } catch (err) {
+      alert("Could not import that file — expected a JSON array of entries (see Export for the format).");
+    }
+    importInput.value = "";
+  };
+  reader.readAsText(file);
 });
 
 refreshRecent();
