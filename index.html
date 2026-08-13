@@ -52,7 +52,10 @@
   .io-row button { font-size: .8rem; }
 
   ul.entries { list-style: none; margin: 0; padding: 0; }
-  li.entry { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; margin-bottom: .55rem; }
+  li.entry { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; margin-bottom: .55rem; cursor: pointer; }
+  li.entry:hover { border-color: var(--accent); }
+  li.entry.editing { cursor: default; }
+  li.entry.editing:hover { border-color: var(--border); }
   li.entry .row1 { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
   li.entry .type { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--accent); }
   li.entry .time { font-size: .75rem; color: var(--text-dim); }
@@ -392,7 +395,6 @@ function refreshRecent() {
     const tagsHtml = entry.tags ? `<div class="tags">🏷 ${escapeHtml(entry.tags)}</div>` : "";
     li.innerHTML = `
       <div class="actions">
-        <button class="edit" title="Edit">Edit</button>
         <button class="del" title="Delete">✕</button>
       </div>
       <div class="row1"><span class="type"></span><span class="time"></span></div>
@@ -402,13 +404,15 @@ function refreshRecent() {
     li.querySelector(".type").textContent = entry.type;
     li.querySelector(".time").textContent = formatTime(entry.timestamp);
     li.querySelector(".body").innerHTML = renderMarkdown(entry.body);
-    li.querySelector(".del").addEventListener("click", () => { deleteEntry(entry.id); refreshRecent(); });
-    li.querySelector(".edit").addEventListener("click", () => startInlineEdit(li, entry));
+    li.querySelector(".del").addEventListener("click", (e) => { e.stopPropagation(); deleteEntry(entry.id); refreshRecent(); });
+    li.addEventListener("click", () => { if (!li.classList.contains("editing")) startInlineEdit(li, entry); });
     entriesList.appendChild(li);
   });
 }
 
 function startInlineEdit(li, entry) {
+  if (li.classList.contains("editing")) return;
+  li.classList.add("editing");
   li.innerHTML = "";
   const ta = document.createElement("textarea");
   ta.className = "edit-body";
